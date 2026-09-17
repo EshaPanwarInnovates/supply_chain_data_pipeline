@@ -1,24 +1,4 @@
-# import os,pandas as pd,streamlit as st,plotly.express as px
-# from sqlalchemy import create_engine,text
-# st.set_page_config(page_title="Supply Chain Lightweight",layout="wide")
-# engine=create_engine(os.getenv("POSTGRES_URL","postgresql+psycopg2://sc_user:sc_password@localhost:5432/supply_chain"))
-# def q(sql):
-#  try:
-#   with engine.connect() as c:return pd.read_sql(text(sql),c)
-#  except Exception:return pd.DataFrame()
-# st.title("Supply Chain Streaming & Analytics")
-# orders=q("select * from fact_orders"); ship=q("select * from fact_shipments"); inv=q("select * from inventory_health"); metrics=q("select * from pipeline_metrics")
-# a,b,c,d=st.columns(4); a.metric("Orders",len(orders)); b.metric("Order value",f"${orders.order_value.sum():,.0f}" if not orders.empty else "—"); c.metric("Shipments",len(ship)); d.metric("Critical stock",int((inv.inventory_status=='CRITICAL').sum()) if not inv.empty else 0)
-# st.subheader("Batch analytics")
-# if not orders.empty:
-#  orders['date']=pd.to_datetime(orders.order_timestamp).dt.date; daily=orders.groupby('date',as_index=False).order_value.sum(); st.plotly_chart(px.line(daily,x='date',y='order_value',title='Daily order value'),use_container_width=True)
-# if not inv.empty: st.dataframe(inv[inv.inventory_status!='NORMAL'].sort_values('current_stock').head(20),use_container_width=True,hide_index=True)
-# st.subheader("Streaming pipeline health")
-# sm=q("select * from stream_metrics order by window_start desc limit 30"); rej=q("select count(*) n from rejected_events");
-# if not sm.empty: st.plotly_chart(px.line(sm.sort_values('window_start'),x='window_start',y='orders',title='Orders per 10-second event-time window'),use_container_width=True)
-# if not metrics.empty:
-#  st.dataframe(metrics,use_container_width=True,hide_index=True)
-# st.metric("Rejected events",int(rej.iloc[0,0]) if not rej.empty else 0)
+
 
 import os
 import pandas as pd
