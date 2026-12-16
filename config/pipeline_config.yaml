@@ -1,0 +1,9 @@
+project: supply-chain-medallion-pipeline
+processing_engine: pyspark-local
+spark_master: local[2]
+spark_driver_memory: 1g
+spark_shuffle_partitions: 4
+bronze_path: lakehouse/bronze
+silver_path: lakehouse/silver
+gold_path: lakehouse/gold
+kafka_topic: supply-chain-events

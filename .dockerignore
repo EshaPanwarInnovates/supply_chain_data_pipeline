@@ -1,0 +1,8 @@
+.git
+__pycache__
+*.pyc
+.venv
+lakehouse
+.sparkStaging
+metastore_db
+checkpoints/

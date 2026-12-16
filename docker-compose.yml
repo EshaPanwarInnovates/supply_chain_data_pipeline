@@ -1,0 +1,132 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: supply_chain
+      POSTGRES_USER: sc_user
+      POSTGRES_PASSWORD: sc_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./warehouse/schema/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sc_user -d supply_chain"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 512m
+    restart: unless-stopped
+
+  redpanda:
+    image: redpandadata/redpanda:v24.2.7
+    command:
+      - redpanda
+      - start
+      - --overprovisioned
+      - --smp
+      - "1"
+      - --memory
+      - 512M
+      - --reserve-memory
+      - 0M
+      - --node-id
+      - "0"
+      - --check=false
+      - --kafka-addr
+      - internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr
+      - internal://redpanda:9092,external://localhost:19092
+    ports:
+      - "19092:19092"
+    volumes:
+      - redpanda_data:/var/lib/redpanda/data
+    mem_limit: 768m
+    restart: unless-stopped
+
+  # Run on demand: docker compose --profile batch run --rm spark-batch
+  spark-batch:
+    profiles: ["batch"]
+    build:
+      context: .
+      dockerfile: Dockerfile.spark
+    environment:
+      SOURCE_DATA_DIR: /app/data/sample
+      LAKEHOUSE_DIR: /app/lakehouse
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: supply_chain
+      POSTGRES_USER: sc_user
+      POSTGRES_PASSWORD: sc_password
+    volumes:
+      - ./lakehouse:/app/lakehouse
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 2g
+
+  stream-processor:
+    build:
+      context: .
+      dockerfile: Dockerfile.spark
+    command:
+      - spark-submit
+      - --master
+      - local[2]
+      - --driver-memory
+      - 1g
+      - --packages
+      - org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.1
+      - processing/spark_streaming_pipeline.py
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      KAFKA_TOPIC: supply-chain-events
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: supply_chain
+      POSTGRES_USER: sc_user
+      POSTGRES_PASSWORD: sc_password
+      SPARK_CHECKPOINT_DIR: /app/checkpoints/supply-chain
+    volumes:
+      - ./checkpoints:/app/checkpoints
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redpanda:
+        condition: service_started
+    mem_limit: 2g
+    restart: unless-stopped
+
+  event-producer:
+    build:
+      context: .
+      dockerfile: Dockerfile.app
+    command: ["python", "ingestion/kafka_producer.py"]
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      KAFKA_TOPIC: supply-chain-events
+      EVENT_INTERVAL_SECONDS: "2.0"
+    depends_on:
+      redpanda:
+        condition: service_started
+    mem_limit: 128m
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile.app
+    command: ["streamlit", "run", "dashboard/app.py", "--server.address=0.0.0.0"]
+    environment:
+      POSTGRES_URL: postgresql+psycopg2://sc_user:sc_password@postgres:5432/supply_chain
+    ports:
+      - "8501:8501"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 512m
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redpanda_data:
